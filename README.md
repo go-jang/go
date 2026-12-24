@@ -279,7 +279,3 @@ The abstraction is therefore not a replacement for goroutines. It is a higher-le
 `go-jang` contains additional language, optional-value, stream-style, collection, synchronization, and utility APIs.
 
 The project deliberately keeps these abstractions small and focused. Explore the individual packages and their Go documentation for the complete API.
-
-## Design principle
-
-Java is used as a source of mature API ideas, not as an implementation blueprint. The result is intended to feel like a Go library with a richer application-level toolbox, not Java rewritten in Go.
