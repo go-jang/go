@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-jang/go/util"
+	"github.com/stretchr/testify/require"
 )
 
 func Test_Timer_ScheduleWithDelayPeriod(t *testing.T) {
@@ -42,5 +43,79 @@ func Test_Timer_ScheduleAtFixedRateAtTimeWithPeriod(t *testing.T) {
 			fmt.Println(time.Now())
 		}), moment)
 		time.Sleep(15 * time.Second)
+	})
+}
+
+func TestTimerScheduleWithDelay(t *testing.T) {
+	timer := util.NewTimer()
+	defer timer.Cancel()
+
+	executed := make(chan struct{}, 1)
+
+	timer.ScheduleWithDelay(util.NewTimerTask(func() {
+		executed <- struct{}{}
+	}), 10*time.Millisecond)
+
+	select {
+	case <-executed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Scheduled task was not executed")
+	}
+}
+
+func TestTimerDuplicateScheduling(t *testing.T) {
+	timer := util.NewTimer()
+	defer timer.Cancel()
+
+	task := util.NewTimerTask(func() {})
+	timer.ScheduleWithDelay(task, time.Hour)
+
+	require.Panics(t, func() {
+		timer.ScheduleWithDelay(task, time.Hour)
+	})
+}
+
+func TestTimerDuplicateSchedulingAcrossTimers(t *testing.T) {
+	timer1 := util.NewTimer()
+	defer timer1.Cancel()
+
+	timer2 := util.NewTimer()
+	defer timer2.Cancel()
+
+	task := util.NewTimerTask(func() {})
+	timer1.ScheduleWithDelay(task, time.Hour)
+
+	require.Panics(t, func() {
+		timer2.ScheduleWithDelay(task, time.Hour)
+	})
+}
+
+func TestTimerScheduleCancelledTask(t *testing.T) {
+	timer := util.NewTimer()
+	defer timer.Cancel()
+
+	task := util.NewTimerTask(func() {})
+	task.Cancel()
+
+	require.Panics(t, func() {
+		timer.ScheduleWithDelay(task, time.Hour)
+	})
+}
+
+func TestTimerScheduleAfterCancel(t *testing.T) {
+	timer := util.NewTimer()
+	timer.Cancel()
+
+	require.Panics(t, func() {
+		timer.ScheduleWithDelay(util.NewTimerTask(func() {}), time.Hour)
+	})
+}
+
+func TestTimerRepeatedCancel(t *testing.T) {
+	timer := util.NewTimer()
+
+	require.NotPanics(t, func() {
+		timer.Cancel()
+		timer.Cancel()
 	})
 }

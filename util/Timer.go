@@ -3,6 +3,7 @@ package util
 import (
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-jang/go/lang"
@@ -12,6 +13,7 @@ import (
 type TimerTask struct {
 	mutex             sync.Mutex
 	cancelled         bool
+	scheduled         bool
 	period            time.Duration
 	nextExecutionTime time.Time
 	run               func()
@@ -43,7 +45,7 @@ func (this *TimerTask) ScheduledExecutionTime() time.Time {
 type Timer struct {
 	mutex     sync.Mutex
 	cond      *sync.Cond
-	cancelled bool
+	cancelled atomic.Bool
 	queue     *ArrayList[*TimerTask]
 }
 
@@ -88,10 +90,17 @@ func (this *Timer) ScheduleAtTimeWithPeriodFixedRate(task *TimerTask, time time.
 
 func (this *Timer) sched(task *TimerTask, time time.Time, period time.Duration) {
 	concurrent.Synchronized(&this.mutex, func() {
-		lang.Assert(!this.cancelled, "Timer is cancelled")
-		lang.Assert(!task.cancelled, "Task already cancelled")
-		task.period = period
-		task.nextExecutionTime = time
+		lang.Assert(!this.cancelled.Load(), "Timer is cancelled")
+
+		concurrent.Synchronized(&task.mutex, func() {
+			lang.Assert(!task.cancelled, "Task already cancelled")
+			lang.Assert(!task.scheduled, "Task already scheduled")
+
+			task.scheduled = true
+			task.period = period
+			task.nextExecutionTime = time
+		})
+
 		pos := sort.Search(this.queue.Size(), func(i int) bool {
 			return this.queue.At(i).nextExecutionTime.After(task.nextExecutionTime)
 		})
@@ -104,22 +113,22 @@ func (this *Timer) sched(task *TimerTask, time time.Time, period time.Duration) 
 
 func (this *Timer) Cancel() {
 	concurrent.Synchronized(&this.mutex, func() {
-		this.cancelled = true
+		this.cancelled.Store(true)
 		this.queue.Clear()
 		this.cond.Broadcast()
 	})
 }
 
 func (this *Timer) mainLoop() {
-	for !this.cancelled {
+	for !this.cancelled.Load() {
 		var task *TimerTask
 		var taskFired bool
 		concurrent.SynchronizedWithCondition(&this.mutex, this.cond, func(cond *sync.Cond) {
-			for this.queue.Empty() {
+			for this.queue.Empty() && !this.cancelled.Load() {
 				cond.Wait()
-				if this.cancelled {
-					return
-				}
+			}
+			if this.cancelled.Load() {
+				return
 			}
 			var currentTime time.Time
 			var executionTime time.Time
