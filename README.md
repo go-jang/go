@@ -55,21 +55,21 @@ A complete example:
 package main
 
 import (
-	"context"
-	"fmt"
+  "context"
+  "fmt"
 
-	"github.com/go-jang/go/util/concurrent"
+  "github.com/go-jang/go/util/concurrent"
 )
 
 func main() {
-	executor := concurrent.NewExecutor(runtime.NumCPU(), 0)
-	defer executor.Shutdown()
+  executor := concurrent.NewExecutor(runtime.NumCPU(), 0)
+  defer executor.Shutdown()
 
-	future := concurrent.Submit(executor, func(ctx context.Context) int {
-		return 42
-	})
+  future := concurrent.Submit(executor, func(ctx context.Context) int {
+    return 42
+  })
 
-	fmt.Println(future.Get())
+  fmt.Println(future.Get())
 }
 ```
 
@@ -95,14 +95,14 @@ defer executor.Shutdown()
 
 futures := make([]concurrent.Future[int], 0, len(values))
 for _, value := range values {
-	futures = append(futures, concurrent.Submit(executor, func(ctx context.Context) int {
-		return process(ctx, value)
-	}))
+  futures = append(futures, concurrent.Submit(executor, func(ctx context.Context) int {
+    return process(ctx, value)
+  }))
 }
 
 results := make([]int, 0, len(futures))
 for _, future := range futures {
-	results = append(results, future.Get())
+  results = append(results, future.Get())
 }
 ```
 
@@ -116,7 +116,7 @@ For tasks that only need completion tracking:
 
 ```go
 future := executor.Submit(func(ctx context.Context) {
-	process(ctx)
+  process(ctx)
 })
 
 future.Get()
@@ -128,7 +128,7 @@ When the caller does not need a `Future`:
 
 ```go
 executor.Execute(func(ctx context.Context) {
-	process(ctx)
+  process(ctx)
 })
 ```
 
@@ -176,10 +176,10 @@ Tasks receive a `context.Context`:
 
 ```go
 future := executor.Submit(func(ctx context.Context) {
-	for _, path := range paths {
-		err.Assert(ctx.Err(), "Interrupted")
-		processFile(path)
-	}
+  for _, path := range paths {
+    err.Assert(ctx.Err(), "Interrupted")
+    processFile(path)
+  }
 })
 ```
 
@@ -244,7 +244,7 @@ A common graceful-then-immediate shutdown sequence is:
 ```go
 executor.Shutdown()
 if !executor.AwaitTermination(30 * time.Second) {
-	executor.ShutdownNow()
+  executor.ShutdownNow()
 }
 ```
 
