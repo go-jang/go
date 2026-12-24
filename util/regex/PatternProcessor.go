@@ -10,14 +10,17 @@ import (
 )
 
 type PatternProcessor struct {
-	regexp  *regexp.Regexp
-	resolve func(*Match) any
+	regexp           *regexp.Regexp
+	resolve          func(*Match) any
+	resolveUnmatched func(string) string
 }
 
 func PatternProcessorOf(pattern string) *PatternProcessor {
 	return &PatternProcessor{
-		regexp:  regexp.MustCompile(lang.If(strings.HasPrefix(pattern, "(?"), pattern, "(?ms)"+pattern)),
-		resolve: func(*Match) any { panic(err.NewUnsupportedOperationException("Not implemented")) }}
+		regexp:           regexp.MustCompile(lang.If(strings.HasPrefix(pattern, "(?"), pattern, "(?ms)"+pattern)),
+		resolve:          func(match *Match) any { return match.Expr() },
+		resolveUnmatched: func(snippet string) string { return snippet },
+	}
 }
 
 func (this *PatternProcessor) Process(str string) any {
@@ -28,8 +31,7 @@ func (this *PatternProcessor) ProcessRecursive(str string, recursive bool) any {
 	if str == "" {
 		return str
 	}
-	//nolint
-	before, resolved := str, str
+	resolved := str
 	seen := make(map[string]bool)
 	for {
 		if seen[resolved] {
@@ -37,27 +39,24 @@ func (this *PatternProcessor) ProcessRecursive(str string, recursive bool) any {
 		}
 		seen[resolved] = true
 		var sb strings.Builder
-		before = resolved
+		before := resolved
 		matched := this.regexp.FindAllStringSubmatchIndex(resolved, -1)
-		lastMatch := []int{0, 0}
+		offset := 0
 		for _, match := range matched {
-			regexMatch := MatchOf(this.regexp, resolved, match)
-			// full match may be resolved to non-string value in subclasses
-			if len(matched) == 1 && len(regexMatch.Expr()) == len(resolved) {
-				candidate := this.resolve(regexMatch)
-				switch v := candidate.(type) {
-				case string:
-					sb.WriteString(v)
-				default:
-					return v
-				}
-			} else {
-				sb.WriteString(resolved[lastMatch[1]:match[0]])
-				sb.WriteString(fmt.Sprintf("%v", this.resolve(regexMatch)))
+			if offset < match[0] {
+				sb.WriteString(this.resolveUnmatched(resolved[offset:match[0]]))
 			}
-			lastMatch = match
+			regexMatch := MatchOf(this.regexp, resolved, match)
+			value := this.resolve(regexMatch)
+			if _, ok := value.(string); !ok && len(matched) == 1 && len(regexMatch.Expr()) == len(resolved) {
+				return value
+			}
+			sb.WriteString(fmt.Sprintf("%v", value))
+			offset = match[1]
 		}
-		sb.WriteString(resolved[lastMatch[1]:])
+		if offset < len(resolved) {
+			sb.WriteString(this.resolveUnmatched(resolved[offset:]))
+		}
 		resolved = sb.String()
 		if !recursive || before == resolved {
 			break
@@ -66,9 +65,12 @@ func (this *PatternProcessor) ProcessRecursive(str string, recursive bool) any {
 	return resolved
 }
 
-func (this *PatternProcessor) OverrideResolve(f func(*Match,
-	func(*Match) any) any) {
-
+func (this *PatternProcessor) OverrideResolve(f func(*Match, func(*Match) any) any) {
 	super := this.resolve
-	this.resolve = func(rm *Match) any { return f(rm, super) }
+	this.resolve = func(match *Match) any { return f(match, super) }
+}
+
+func (this *PatternProcessor) OverrideResolveUnmatched(f func(string, func(string) string) string) {
+	super := this.resolveUnmatched
+	this.resolveUnmatched = func(snippet string) string { return f(snippet, super) }
 }
