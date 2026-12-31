@@ -2,7 +2,7 @@ package stream
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/go-jang/go/util/optional"
@@ -88,16 +88,10 @@ func (s *referencePipeline[T]) Skip(n int) *referencePipeline[T] {
 	return &referencePipeline[T]{data: s.data[n:]}
 }
 
-// Sorted returns a new ReferencePipeline with elements sorted according to the less function.
-func (s *referencePipeline[T]) Sorted(less func(a, b T) bool) *referencePipeline[T] {
-	// Make a copy of the slice so we don't mutate the original
-	data := make([]T, len(s.data))
-	copy(data, s.data)
-
-	sort.Slice(data, func(i, j int) bool {
-		return less(data[i], data[j])
-	})
-
+// Sorted returns a new pipeline sorted according to the comparator.
+func (s *referencePipeline[T]) Sorted(compare func(a, b T) int) *referencePipeline[T] {
+	data := slices.Clone(s.data)
+	slices.SortFunc(data, compare)
 	return &referencePipeline[T]{data: data}
 }
 
